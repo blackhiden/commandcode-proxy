@@ -13,6 +13,7 @@ import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from .catalog import ModelCatalog
 from .config import Settings, load_settings
 from .keys import KeyPool, parse_keys
 from .server_config import ServerConfigCache
@@ -32,37 +33,6 @@ MAX_BODY_BYTES = 32 * 1024 * 1024
 
 def _error(message: str, *, type: str = "invalid_request_error", code: str | None = None) -> dict:
     return {"error": {"message": message, "type": type, "param": None, "code": code}}
-
-
-def _load_models(cache_dir: str, default_model: str) -> list[dict]:
-    fallback = [{"id": default_model or "deepseek/deepseek-v4.1-flash", "owned_by": "command-code"}]
-    directory = Path(cache_dir)
-    try:
-        files = sorted(directory.glob("*.json"))
-    except OSError:
-        return fallback
-    if not files:
-        return fallback
-    try:
-        parsed = json.loads(files[-1].read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return fallback
-    models = (parsed.get("body") or {}).get("data")
-    if not isinstance(models, list) or not models:
-        return fallback
-    out = []
-    for model in models:
-        if not isinstance(model, dict) or not model.get("id"):
-            continue
-        entry = {
-            "id": model["id"],
-            "object": "model",
-            "owned_by": model.get("owned_by") or "command-code",
-        }
-        if model.get("context_length"):
-            entry["context_window"] = model["context_length"]
-        out.append(entry)
-    return out or fallback
 
 
 def _sse(payload: dict) -> str:
@@ -93,6 +63,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.client = httpx.AsyncClient(timeout=timeout, limits=limits)
         app.state.pool = pool
         app.state.settings = settings
+        app.state.catalog = ModelCatalog(
+            base_url=settings.base_url,
+            settings=settings,
+            client=app.state.client,
+            cache_dir=settings.cache_dir,
+            fallback_model=settings.default_model,
+        )
         try:
             yield
         finally:
@@ -124,8 +101,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def models(request: Request) -> JSONResponse:
         if not authorize(request):
             return JSONResponse(_error("invalid proxy API key", type="authentication_error"), status_code=401)
-        data = _load_models(settings.cache_dir, settings.default_model)
-        return JSONResponse({"object": "list", "data": data})
+        catalog: ModelCatalog = request.app.state.catalog
+        force = request.query_params.get("refresh") in ("1", "true", "yes")
+        try:
+            data = await catalog.get(force=force)
+        except Exception as exc:  # never let /v1/models 500
+            log.warning("catalog failure: %s", exc)
+            data = []
+        return JSONResponse(
+            {"object": "list", "data": data},
+            headers={"X-Catalog-Source": catalog.source, "Cache-Control": "no-store"},
+        )
 
     @app.get("/admin/keys")
     async def admin_keys(request: Request) -> JSONResponse:

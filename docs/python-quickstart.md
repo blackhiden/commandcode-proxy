@@ -68,6 +68,12 @@ curl -s http://127.0.0.1:8787/healthz
 curl -s http://127.0.0.1:8787/admin/keys
 # masked per-key status: availability, cooldown, successes, failures
 
+curl -s http://127.0.0.1:8787/v1/models | head -c 200
+# {"object":"list","data":[{"id":"claude-sonnet-5-5",...  — the full catalog
+
+curl -s "http://127.0.0.1:8787/v1/models?refresh=1" -D - -o /dev/null | grep -i x-catalog-source
+# x-catalog-source: upstream      (or upstream-304 / disk / fallback)
+
 curl -s http://127.0.0.1:8787/v1/chat/completions \
   -H 'Content-Type: application/json' \
   -d '{"model":"deepseek/deepseek-v4.1-flash","max_tokens":300,

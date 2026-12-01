@@ -20,9 +20,22 @@ Two implementations, same contract:
 | Method | Path | Notes |
 |---|---|---|
 | `GET` | `/healthz`, `/` | liveness, key counts |
-| `GET` | `/v1/models` | from the local model-catalog cache |
+| `GET` | `/v1/models` | **full upstream catalog** (123 models), `?refresh=1` forces a refetch |
 | `GET` | `/admin/keys` | masked key pool status |
 | `POST` | `/v1/chat/completions` | `stream: true` or `false` |
+
+### Model catalog
+
+`GET /v1/models` proxies `GET /provider/v1/models?view=client` on the upstream,
+so you see every model your account can use — not just `DEFAULT_MODEL`.
+
+Resolution chain: in-memory cache → upstream (ETag revalidated, honouring
+`refreshAfterSeconds`, 900 s) → local CLI disk cache → `DEFAULT_MODEL`.
+
+The `X-Catalog-Source` response header reports which path was taken:
+`upstream`, `upstream-304`, `disk`, or `fallback`. If the upstream is briefly
+unreachable, the last known list keeps being served rather than collapsing to a
+single model.
 
 ## Configuration
 
