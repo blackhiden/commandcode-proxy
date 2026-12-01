@@ -1,0 +1,11 @@
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+tests
+*.md
+.git
+.gitignore
+.env
+.env.*
+keys.txt

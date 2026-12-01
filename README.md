@@ -1,0 +1,57 @@
+# command-code openai proxy
+
+OpenAI-compatible HTTP proxy in front of Command Code's `POST /alpha/generate`.
+Two implementations, same contract:
+
+| | Language | Location | Notes |
+|---|---|---|---|
+| Node | ESM, zero deps | `../src` | original, verified 35/35 live |
+| Python | FastAPI | `./app` | **multi-key pooling** |
+
+## Documentation
+
+- [Quick start](docs/python-quickstart.md) — run locally or in Docker
+- [Docker](docs/docker.md) — image design, compose, hardening
+- [Multi-key pooling](docs/multi-key.md) — rotation, cooldowns, `/admin/keys`
+- [Upstream API](docs/upstream-api.md) — the extracted Command Code wire contract
+
+## Endpoints
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/healthz`, `/` | liveness, key counts |
+| `GET` | `/v1/models` | from the local model-catalog cache |
+| `GET` | `/admin/keys` | masked key pool status |
+| `POST` | `/v1/chat/completions` | `stream: true` or `false` |
+
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `COMMAND_CODE_API_KEYS` | — | multiple keys, `label:key` or bare, comma/newline |
+| `COMMAND_CODE_API_KEY` | — | single key |
+| `COMMAND_CODE_KEYS_FILE` | — | file of keys, one per line |
+| `PROXY_API_KEY` | empty | require this as client `Bearer` token |
+| `HOST` / `PORT` | `127.0.0.1` / `8787` | Docker sets `0.0.0.0` internally |
+| `COMMANDCODE_API_ENV` | `prod` | `prod` / `staging` / `local` |
+| `COMMANDCODE_API_URL` | — | full upstream override |
+| `COMMANDCODE_CLI_VERSION` | `1.93.6` | `x-command-code-version` |
+| `COMMANDCODE_PROJECT_SLUG` | cwd basename | `x-project-slug` |
+| `PROXY_WORKING_DIR` | cwd | dir described in the `config` block |
+| `SERVER_CONFIG_TTL_MS` | `30000` | config-block cache TTL |
+| `MAX_TOKENS_DEFAULT` | `64000` | when client omits max tokens |
+| `REQUEST_TIMEOUT_MS` | `300000` | upstream timeout |
+| `DEFAULT_MODEL` | empty | used when client omits `model` |
+| `MODEL_MAP` | empty | JSON alias map, e.g. `{"gpt-4o":"claude-sonnet-5-5"}` |
+| `COMMANDCODE_CACHE_DIR` | `~/.commandcode/cache/model-catalog/v1` | `/v1/models` source |
+
+## Two gotchas
+
+**`max_tokens` includes reasoning.** With `max_tokens: 40` a thinking model
+returns `content:null`, `finish_reason:"length"`, `completion_tokens:40` — all
+spent reasoning. Use a few hundred tokens for visible output.
+
+**`config` is mandatory.** The upstream rejects requests without
+`workingDir`, `date`, `environment`, `structure`, `isGitRepo`, `currentBranch`,
+`mainBranch`, `gitStatus`, `recentCommits`. The proxy builds it from
+`PROXY_WORKING_DIR` and caches it for `SERVER_CONFIG_TTL_MS`.
