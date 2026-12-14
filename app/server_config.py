@@ -1,4 +1,4 @@
-"""Server config block required by POST /alpha/generate."""
+"""Server config block required by POST /v1/generate."""
 
 from __future__ import annotations
 

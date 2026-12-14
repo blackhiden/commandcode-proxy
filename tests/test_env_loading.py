@@ -79,3 +79,30 @@ def test_keys_file_satisfies_config(tmp_path):
     settings = load_settings(env={"COMMAND_CODE_KEYS_FILE": str(keys_file)})
     assert settings.has_any_key()
     assert settings.problems() == []
+
+
+def test_cli_identity_defaults_match_latest_cli():
+    settings = load_settings(env={"COMMAND_CODE_API_KEY": "user_k"})
+    assert settings.cli_version == "1.96.2"
+    assert settings.cli_surface == "cli"
+    assert settings.taste_learning is True
+    assert settings.cmd_zdr is False
+    assert settings.oss_primary_provider == ""
+
+
+def test_cli_identity_overrides_from_env():
+    settings = load_settings(
+        env={
+            "COMMAND_CODE_API_KEY": "user_k",
+            "COMMANDCODE_CLI_VERSION": "1.96.2",
+            "COMMANDCODE_CLI_SURFACE": "rpc",
+            "COMMANDCODE_TASTE_LEARNING": "false",
+            "CMD_ZDR": "1",
+            "OSS_PRIMARY_PROVIDER": "anthropic",
+        }
+    )
+    assert settings.cli_version == "1.96.2"
+    assert settings.cli_surface == "rpc"
+    assert settings.taste_learning is False
+    assert settings.cmd_zdr is True
+    assert settings.oss_primary_provider == "anthropic"

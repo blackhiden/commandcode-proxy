@@ -10,7 +10,7 @@ python/
 │   ├── config.py          env → Settings
 │   ├── keys.py            multi-key pool, rotation, cooldowns
 │   ├── translate.py       OpenAI ⇄ wire conversion
-│   ├── upstream.py        POST /alpha/generate with key failover
+│   ├── upstream.py        POST /v1/generate with key failover
 │   └── server_config.py   the mandatory `config` block
 ├── tests/                 offline tests (no credits)
 ├── Dockerfile

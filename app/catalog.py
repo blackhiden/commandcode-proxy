@@ -143,14 +143,9 @@ class ModelCatalog:
 
     async def _fetch(self) -> tuple[list[dict], float, str | None, str | None]:
         """Return (models, ttl, etag, version). Empty models means no change."""
-        headers = {
-            "accept": "application/json",
-            "User-Agent": "cli",
-            "x-command-code-version": self._settings.cli_version,
-            "x-cli-environment": "production"
-            if self._settings.api_env == "prod"
-            else self._settings.api_env,
-        }
+        # command-code@1.96.x fetches the catalog with plain `fetch` and only
+        # these two headers; it does not send the CLI identity headers here.
+        headers = {"accept": "application/json"}
         if self._etag:
             headers["if-none-match"] = f'"{self._etag}"' if not self._etag.startswith('"') else self._etag
 

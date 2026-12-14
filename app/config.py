@@ -89,7 +89,11 @@ class Settings:
     proxy_api_key: str = ""
     base_url: str = BASE_URLS["prod"]
     api_env: str = "prod"
-    cli_version: str = "1.93.6"
+    cli_version: str = "1.96.2"
+    cli_surface: str = "cli"
+    taste_learning: bool = True
+    cmd_zdr: bool = False
+    oss_primary_provider: str = ""
     project_slug: str = ""
     default_model: str = ""
     model_map: dict[str, str] = field(default_factory=dict)
@@ -137,6 +141,17 @@ def _positive_int(raw: str | None, fallback: int) -> int:
     except (TypeError, ValueError):
         return fallback
     return value if value > 0 else fallback
+
+
+def _parse_bool(raw: str | None, fallback: bool) -> bool:
+    if raw is None:
+        return fallback
+    value = str(raw).strip().lower()
+    if value in ("1", "true", "yes", "on"):
+        return True
+    if value in ("0", "false", "no", "off"):
+        return False
+    return fallback
 
 
 def _positive_float(raw: str | None, fallback: float) -> float:
@@ -191,7 +206,11 @@ def load_settings(env: dict[str, str] | None = None, *, env_file: str | None = N
         proxy_api_key=(env.get("PROXY_API_KEY") or "").strip(),
         base_url=base_url,
         api_env=api_env,
-        cli_version=(env.get("COMMANDCODE_CLI_VERSION") or "").strip() or "1.93.6",
+        cli_version=(env.get("COMMANDCODE_CLI_VERSION") or "").strip() or "1.96.2",
+        cli_surface=(env.get("COMMANDCODE_CLI_SURFACE") or "").strip() or "cli",
+        taste_learning=_parse_bool(env.get("COMMANDCODE_TASTE_LEARNING"), True),
+        cmd_zdr=(env.get("CMD_ZDR") or "").strip() == "1",
+        oss_primary_provider=(env.get("OSS_PRIMARY_PROVIDER") or "").strip(),
         project_slug=(env.get("COMMANDCODE_PROJECT_SLUG") or "").strip() or Path(cwd).name,
         default_model=(env.get("DEFAULT_MODEL") or "").strip(),
         model_map=_parse_model_map(env.get("MODEL_MAP")),

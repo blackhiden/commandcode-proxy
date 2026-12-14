@@ -1,12 +1,12 @@
 # command-code openai proxy
 
-OpenAI-compatible HTTP proxy in front of Command Code's `POST /alpha/generate`.
-Two implementations, same contract:
+OpenAI-compatible HTTP proxy in front of Command Code's `POST /v1/generate`.
+Two implementations:
 
 | | Language | Location | Notes |
 |---|---|---|---|
-| Node | ESM, zero deps | `../src` | original, verified 35/35 live |
-| Python | FastAPI | `./app` | **multi-key pooling** |
+| Node | ESM, zero deps | `../src` | original; still targets the pre-1.96 `/alpha/generate` contract |
+| Python | FastAPI | `./app` | **multi-key pooling**, aligned with `command-code@1.96.x` |
 
 ## Documentation
 
@@ -48,7 +48,11 @@ single model.
 | `HOST` / `PORT` | `127.0.0.1` / `8787` | Docker sets `0.0.0.0` internally |
 | `COMMANDCODE_API_ENV` | `prod` | `prod` / `staging` / `local` |
 | `COMMANDCODE_API_URL` | — | full upstream override |
-| `COMMANDCODE_CLI_VERSION` | `1.93.6` | `x-command-code-version` |
+| `COMMANDCODE_CLI_VERSION` | `1.96.2` | `x-command-code-version` (upstream requires ≥ 1.96.0) |
+| `COMMANDCODE_CLI_SURFACE` | `cli` | `x-cli-surface` |
+| `COMMANDCODE_TASTE_LEARNING` | `true` | `x-taste-learning` |
+| `CMD_ZDR` | unset | sends `x-cmd-zdr: 1` when set to `1` |
+| `OSS_PRIMARY_PROVIDER` | unset | sends `x-oss-primary-provider` when set |
 | `COMMANDCODE_PROJECT_SLUG` | cwd basename | `x-project-slug` |
 | `PROXY_WORKING_DIR` | cwd | dir described in the `config` block |
 | `SERVER_CONFIG_TTL_MS` | `30000` | config-block cache TTL |
@@ -58,7 +62,11 @@ single model.
 | `MODEL_MAP` | empty | JSON alias map, e.g. `{"gpt-4o":"claude-sonnet-5-5"}` |
 | `COMMANDCODE_CACHE_DIR` | `~/.commandcode/cache/model-catalog/v1` | `/v1/models` source |
 
-## Two gotchas
+## Three gotchas
+
+**The CLI version is enforced.** The upstream rejects
+`x-command-code-version` below `1.96.0` with `403 upgrade_required`. The default
+is `1.96.2`; override `COMMANDCODE_CLI_VERSION` only if the upstream accepts it.
 
 **`max_tokens` includes reasoning.** With `max_tokens: 40` a thinking model
 returns `content:null`, `finish_reason:"length"`, `completion_tokens:40` — all

@@ -11,7 +11,7 @@ from app.catalog import CATALOG_PATH, ModelCatalog, _parse_catalog, _to_openai_m
 
 
 class FakeSettings:
-    cli_version = "1.93.6"
+    cli_version = "1.96.2"
     api_env = "prod"
 
 
@@ -105,7 +105,11 @@ async def test_fetches_all_models_from_upstream():
     assert {m["id"] for m in models} == {"claude-sonnet-5-5", "deepseek/deepseek-v4.1-flash"}
     assert catalog.source == "upstream"
     assert seen["url"].endswith(CATALOG_PATH)
-    assert seen["headers"]["user-agent"] == "cli"
+    # command-code@1.96.x sends only accept + if-none-match to the catalog.
+    assert seen["headers"]["accept"] == "application/json"
+    assert "x-command-code-version" not in seen["headers"]
+    assert "x-cli-environment" not in seen["headers"]
+    assert seen["headers"]["user-agent"] != "cli"
 
 
 @pytest.mark.asyncio

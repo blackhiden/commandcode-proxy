@@ -297,7 +297,6 @@ async def build_upstream_body(request: dict, settings: Any, server_config: dict)
         "taste": None,
         "skills": None,
         "permissionMode": "standard",
-        "mode": "agent",
         "params": params,
     }
 

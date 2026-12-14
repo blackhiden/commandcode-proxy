@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "commandcode-openai-proxy"
 version = "1.0.0"
-description = "OpenAI-compatible proxy in front of the Command Code /alpha/generate endpoint"
+description = "OpenAI-compatible proxy in front of the Command Code /v1/generate endpoint"
 requires-python = ">=3.10"
 dependencies = [
   "fastapi==0.115.6",

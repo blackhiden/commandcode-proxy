@@ -1,4 +1,4 @@
-"""Upstream client for POST /alpha/generate, with key failover."""
+"""Upstream client for POST /v1/generate, with key failover."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import httpx
 
 from .translate import new_session_id
 
-GENERATE_PATH = "/alpha/generate"
+GENERATE_PATH = "/v1/generate"
 
 
 class UpstreamError(Exception):
@@ -48,16 +48,25 @@ def classify_status(status: int, upstream_code: str | None = None) -> str:
 
 
 def build_headers(settings: Any, api_key: str, session_id: str) -> dict[str, str]:
-    return {
+    """Mirror command-code@1.96.x `buildCommandAuthHeaders`."""
+    headers = {
         "Content-Type": "application/json",
         "User-Agent": "cli",
-        "Authorization": f"Bearer {api_key}",
         "x-command-code-version": settings.cli_version,
         "x-cli-environment": "production" if settings.api_env == "prod" else settings.api_env,
-        "x-session-id": session_id,
         "x-project-slug": settings.project_slug,
-        "x-taste-learning": "false",
+        "x-taste-learning": "true" if settings.taste_learning else "false",
+        "x-session-id": session_id,
     }
+    if settings.cli_surface:
+        headers["x-cli-surface"] = settings.cli_surface
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    if settings.oss_primary_provider:
+        headers["x-oss-primary-provider"] = settings.oss_primary_provider
+    if settings.cmd_zdr:
+        headers["x-cmd-zdr"] = "1"
+    return headers
 
 
 def _error_detail(raw: str) -> tuple[str, str | None, Any]:
@@ -90,6 +99,9 @@ async def open_generate(
     """
     url = f"{settings.base_url}{GENERATE_PATH}"
     session_id = new_session_id()
+    # The CLI sends the session id as `threadId`; the upstream uses it to group
+    # turns. Keep the header and body in sync.
+    body = {**body, "threadId": session_id}
     tried: set[str] = set()
     last_error: UpstreamError | None = None
 

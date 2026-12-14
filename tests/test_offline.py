@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+import httpx
 import pytest
 
 from app.keys import ApiKey, KeyPool, mask_key, parse_keys
@@ -16,12 +17,21 @@ from app.translate import (
     map_finish_reason,
     map_usage,
 )
+from app.upstream import build_headers, open_generate
 
 
 class FakeSettings:
     default_model = "deepseek/deepseek-v4.1-flash"
     model_map = {"gpt-4o": "claude-sonnet-5-5"}
     max_tokens_default = 64000
+    base_url = "https://api.example"
+    api_env = "prod"
+    cli_version = "1.96.2"
+    cli_surface = "cli"
+    taste_learning = True
+    cmd_zdr = False
+    oss_primary_provider = ""
+    project_slug = "proj"
 
 
 SERVER_CONFIG = {
@@ -230,13 +240,14 @@ def test_convert_system_empty():
 
 
 @pytest.mark.asyncio
-async def test_body_has_required_config_and_mode():
+async def test_body_has_required_config_and_permission_mode():
     body = await build_upstream_body(
         {"model": "gpt-4o", "messages": [{"role": "user", "content": "hi"}]},
         FakeSettings(),
         SERVER_CONFIG,
     )
-    assert body["mode"] == "agent"
+    assert body["permissionMode"] == "standard"
+    assert "mode" not in body  # command-code@1.96.x omits it for the main agent
     assert body["config"]["workingDir"] == "/tmp/x"
     assert body["params"]["model"] == "claude-sonnet-5-5"  # alias applied
     assert body["params"]["stream"] is True
@@ -301,3 +312,68 @@ def test_usage_mapping_includes_cache():
 def test_usage_mapping_omits_cache_when_zero():
     usage = map_usage({"inputTokens": 1, "outputTokens": 1})
     assert "prompt_tokens_details" not in usage
+
+
+# ── upstream headers / request shape ────────────────────────────────
+
+
+def test_build_headers_matches_cli_196():
+    headers = build_headers(FakeSettings(), "user_key", "sid-1")
+    assert headers["User-Agent"] == "cli"
+    assert headers["x-command-code-version"] == "1.96.2"
+    assert headers["x-cli-environment"] == "production"
+    assert headers["x-cli-surface"] == "cli"
+    assert headers["x-taste-learning"] == "true"
+    assert headers["x-session-id"] == "sid-1"
+    assert headers["x-project-slug"] == "proj"
+    assert headers["Authorization"] == "Bearer user_key"
+    assert "x-cmd-zdr" not in headers
+    assert "x-oss-primary-provider" not in headers
+
+
+def test_build_headers_conditional_flags():
+    settings = FakeSettings()
+    settings.taste_learning = False
+    settings.cmd_zdr = True
+    settings.oss_primary_provider = "anthropic"
+
+    headers = build_headers(settings, "", "sid-2")
+    assert headers["x-taste-learning"] == "false"
+    assert headers["x-cmd-zdr"] == "1"
+    assert headers["x-oss-primary-provider"] == "anthropic"
+    assert "Authorization" not in headers
+
+
+@pytest.mark.asyncio
+async def test_open_generate_uses_v1_route_and_thread_id():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["headers"] = dict(request.headers)
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, content=b'{"type":"finish","rawFinishReason":"end_turn"}\n')
+
+    pool = KeyPool([ApiKey(key="k1")])
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        response, _key, session_id = await open_generate(
+            settings=FakeSettings(),
+            client=client,
+            pool=pool,
+            body={
+                "config": {},
+                "params": {
+                    "model": "m",
+                    "messages": [],
+                    "tools": [],
+                    "max_tokens": 1,
+                    "stream": True,
+                },
+            },
+        )
+        await response.aclose()
+
+    assert seen["url"].endswith("/v1/generate")
+    assert seen["headers"]["x-cli-surface"] == "cli"
+    assert seen["headers"]["x-session-id"] == session_id
+    assert seen["body"]["threadId"] == session_id

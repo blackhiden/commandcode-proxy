@@ -1,4 +1,4 @@
-"""FastAPI application: OpenAI-compatible surface over /alpha/generate."""
+"""FastAPI application: OpenAI-compatible surface over /v1/generate."""
 
 from __future__ import annotations
 
